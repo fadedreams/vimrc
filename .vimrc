@@ -113,7 +113,7 @@ function! s:InstallFzfDeps()
   " [executable, install command, package name for fd]
   " (ripgrep is always 'ripgrep'; fzf and bat keep their names)
   let l:managers = [
-        \ ['apt-get', '!sudo apt-get install -y ',     'fd-find'],
+        \ ['apt-get', '!sudo apt-get update && sudo apt-get install -y ', 'fd-find'],
         \ ['pacman',  '!sudo pacman -S --noconfirm ',  'fd'],
         \ ['dnf',     '!sudo dnf install -y ',         'fd-find'],
         \ ['yum',     '!sudo yum install -y ',         'fd-find'],
@@ -180,8 +180,7 @@ augroup END
 " ── Plugins (vim-plug) ────────────────────────────────────────
 " No `else` branch on purpose: if vim-plug isn't loaded (no git /
 " no curl) we silently carry on with the plain-Vim config below.
-" NOTE: there must be exactly ONE plug#begin()/plug#end() pair, so the
-" text-object plugins live in this same block.
+" NOTE: there must be exactly ONE plug#begin()/plug#end() pair.
 if s:plug_ok
   call plug#begin('~/.vim/plugged')
     Plug 'tpope/vim-commentary'
@@ -189,21 +188,17 @@ if s:plug_ok
     Plug 'tpope/vim-repeat'
     Plug 'tpope/vim-eunuch'          " :Delete :Rename :Mkdir :Chmod ...
     Plug 'tpope/vim-fugitive'
+    Plug 'tpope/vim-unimpaired'      " paired [ / ] mappings (see notes below)
     Plug 'jiangmiao/auto-pairs'
     Plug 'mbbill/undotree'
     Plug 'luochen1990/rainbow'
     Plug 'junegunn/fzf', { 'do': { -> fzf#install() } }
     Plug 'junegunn/fzf.vim'
     Plug 'christoomey/vim-tmux-navigator'
-
-    " Text objects
-    Plug 'kana/vim-textobj-user'                       " base for textobj plugins
-    Plug 'kana/vim-textobj-function'                   " af / if
-    Plug 'haya14busa/vim-textobj-function-syntax'      " syntax-based fallback for many filetypes
-    Plug 'bps/vim-textobj-python'                      " af/if/ac/ic for Python (accurate)
-    Plug 'wellle/targets.vim'                          " aa / ia arguments, plus quotes/brackets
-    Plug 'michaeljsmith/vim-indent-object'             " ai / ii (indent-based)
-    Plug 'AndrewRadev/sideways.vim'                    " swap arguments
+    Plug 'Ashik80/VimExplorer'       " file explorer, opened with <leader>v
+    Plug 'airblade/vim-gitgutter'    " git diff signs in the sign column
+    Plug 'andymass/vim-matchup'      " better % and match highlighting
+    Plug 'sheerun/vim-polyglot'      " syntax + indent for many languages
   call plug#end()
 
   " Auto-install any plugins that are listed but not on disk
@@ -287,10 +282,12 @@ augroup END
 " ── Search ────────────────────────────────────────────────────
 set incsearch
 set hlsearch
-set ignorecase
-set smartcase
+set noignorecase
+set nosmartcase
 set wrapscan
-nnoremap <Esc><Esc> :nohlsearch<CR>
+" (<Esc><Esc> removed: it made a single Esc wait for timeoutlen in normal
+" mode. <C-/> and <C-_> below also clear the highlight.)
+nnoremap <silent> <leader>/ :nohlsearch<CR>
 
 
 " ── Files ─────────────────────────────────────────────────────
@@ -518,6 +515,19 @@ endfunction
 " <Cmd> needs Vim 8.2.1978+
 nnoremap ]g <Cmd>call <SID>JumpConflict('next')<CR>
 nnoremap [g <Cmd>call <SID>JumpConflict('prev')<CR>
+
+" ── Git gutter (vim-gitgutter) ────────────────────────────────
+" Turn off gitgutter's default ]c / [c hunk maps: they would clash with
+" the structural [c ]c class jumps below. Hunk navigation moves to ]h / [h.
+let g:gitgutter_map_keys = 0
+nmap ]h <Plug>(GitGutterNextHunk)
+nmap [h <Plug>(GitGutterPrevHunk)
+nnoremap <silent> <leader>hp :GitGutterPreviewHunk<CR>
+nnoremap <silent> <leader>hs :GitGutterStageHunk<CR>
+nnoremap <silent> <leader>hu :GitGutterUndoHunk<CR>
+" Keep the sign column updated after saves and branch switches
+let g:gitgutter_realtime = 1
+let g:gitgutter_eager = 1
 
 " ── Buffer management ─────────────────────────────────────────
 nnoremap <silent> <C-\>      :bdelete!<CR>
@@ -1201,7 +1211,21 @@ augroup NetrwMaps
   autocmd FileType netrw nnoremap <buffer> <C-s> :new<CR>
 augroup END
 
-nnoremap <leader>v :Explore %:p:h<CR>
+" ── VimExplorer (installed via vim-plug: Ashik80/VimExplorer) ─
+" <leader>v opens VimExplorer. If the plugin isn't loaded yet
+" (run :PlugInstall), it tells you instead of erroring.
+" If the plugin's README names a different command, change VimExplorer below.
+function! s:OpenVimExplorer()
+  if exists(':VimExplorer')
+    VimExplorer
+  else
+    echohl WarningMsg
+    echo '[vimexplorer] not installed — run :PlugInstall'
+    echohl None
+  endif
+endfunction
+
+nnoremap <silent> <leader>v :call <SID>OpenVimExplorer()<CR>
 
 " ── Netrw: p previews the file under the cursor ───────────────
 " Replaces netrw's built-in `p`. Resolves the full path of the
@@ -1440,6 +1464,12 @@ let g:AutoPairsShortcutToggle   = ''
 let g:AutoPairsShortcutFastWrap = '<M-e>'
 
 
+" ── Matchup (vim-matchup) ─────────────────────────────────────
+" Extends % to jump between keyword pairs (if/end, do/end, <div>/</div>)
+" and highlights the matching pair. Works with the default % mapping.
+let g:matchup_matchparen_offscreen = {}
+
+
 " ── Markdown Preview (pure Vim, no external tools) ────────────
 " <leader>um toggles "preview mode" for the current markdown buffer:
 "   - hides the markup (#, **, *, `, fences, [text](url)), bullets -> •
@@ -1529,14 +1559,16 @@ augroup END
 " ══════════════════════════════════════════════════════════════
 "  Structural jumps  (port of lua/config/jumps.lua)
 "    [f ]f  function start / end
-"    [c ]c  class start / end
+"    [c ]c  class start / end   (native diff-hunk jump in diff windows)
 "    [i ]i  conditional start / end
 "    [b ]b  block start / end
 "    [l ]l  loop start / end
 " Works in normal and visual mode. Vim has no treesitter, so this
 " uses heuristics: start-line patterns, then the end is found via
 " brace matching, `end`/`fi`/`done` keywords, or indentation.
-" NOTE: this overrides Vim's built-in [c / ]c (diff hunk jumps).
+" NOTE: this overrides Vim's built-in [c / ]c (diff hunk jumps) except in
+" diff windows, and it also replaces vim-unimpaired's [b ]b (buffer) and
+" [l ]l (location) maps, since this file is read after the plugins load.
 " ══════════════════════════════════════════════════════════════
 
 " Filetypes whose blocks are closed by keywords (end, fi, endif, ...)
@@ -1720,6 +1752,12 @@ function! s:FindBlock() abort
 endfunction
 
 function! s:Jump(kind, to_end) abort
+  " In diff windows, [c / ]c keep their native meaning (previous/next change).
+  " (<Cmd> mappings don't pass a count through, so use v:count1.)
+  if &diff && a:kind ==# 'class'
+    execute 'normal! ' . v:count1 . (a:to_end ? ']c' : '[c')
+    return
+  endif
   let view = winsaveview()
   let r = a:kind ==# 'block' ? s:FindBlock() : s:FindKind(a:kind)
   call winrestview(view)
@@ -1746,26 +1784,9 @@ endfor
 
 
 " ══════════════════════════════════════════════════════════════
-"  Text objects, extra navigation & argument swap
-"  (plugins are declared in the single plug#begin() block above)
+"  Extra navigation
 " ══════════════════════════════════════════════════════════════
 
-" ─── Selection ───────────────────────────────────────────────
-" af / if: provided by vim-textobj-function (and the python plugin)
-" ac / ic: provided by vim-textobj-python (Python only)
-" aa / ia: provided by targets.vim (arguments)
-" ai / ii: provided by vim-indent-object (indent block, approximates conditional)
-
-" aM / iM as aliases for function
-omap aM <Plug>(textobj-function-a)
-xmap aM <Plug>(textobj-function-a)
-omap iM <Plug>(textobj-function-i)
-xmap iM <Plug>(textobj-function-i)
-
-" ─── Repeatable moves ────────────────────────────────────────
-" ; and , already repeat f/F/t/T natively in Vim, nothing to configure.
-
-" ─── Navigation ──────────────────────────────────────────────
 " Function start/end: next/prev function (brace languages, column-0 style)
 noremap ]F ]]
 noremap [F [[
@@ -1777,17 +1798,6 @@ noremap [F [[
 " For the plain enclosing-brace jumps use [{ and ]} directly
 " (with a count, e.g. 3[{, to go further out).
 " [c / ]c are left to the structural jumps (class) as well.
-
-" Parameter navigation via sideways.vim:
-" (guarded so the keys don't error before :PlugInstall has run)
-if s:plug_ok
-  nnoremap <silent> ]a :SidewaysJumpRight<CR>
-  nnoremap <silent> [a :SidewaysJumpLeft<CR>
-
-  " ─── Swap ──────────────────────────────────────────────────
-  nnoremap <silent> <leader>csa :SidewaysRight<CR>
-  nnoremap <silent> <leader>csA :SidewaysLeft<CR>
-endif
 
 
 " ── FZF ───────────────────────────────────────────────────────
@@ -2072,12 +2082,9 @@ function! SLScrollbar()
     return '%#SLExtra# ' . s:scrollbar_chars[idx - 1] . ' '
 endfunction
 
-function! SLCharcount()
-    " wordcount() is slow on big files and the statusline redraws constantly
-    if &filetype ==# 'alpha' || line('$') >= 5000 | return '' | endif
-    return '%#SLExtra# ' . wordcount().chars . ' '
-endfunction
-
+" Character count is disabled (wordcount() is slow and the statusline
+" redraws constantly). The old duplicate definition that was shadowed by
+" this stub has been removed.
 function! SLCharcount()
     return ''
 endfunction
@@ -2311,6 +2318,8 @@ function! s:MarksLoadForBuf(bufnr, ...)
 endfunction
 
 " ── Sign column refresh ───────────────────────────────────────
+" NOTE: marks use their own sign group ('marks'), separate from gitgutter's
+" signs, so both can show in the sign column at the same time.
 function! s:MarksUpdateSigns()
   let bnr   = bufnr('%')
   let fname = fnamemodify(bufname(bnr), ':p')
@@ -2522,4 +2531,3 @@ augroup MarksInitialLoad
     autocmd VimEnter * call s:MarksLoad()
   endif
 augroup END
-
