@@ -199,6 +199,7 @@ if s:plug_ok
     Plug 'airblade/vim-gitgutter'    " git diff signs in the sign column
     Plug 'andymass/vim-matchup'      " better % and match highlighting
     Plug 'sheerun/vim-polyglot'      " syntax + indent for many languages
+    Plug 'mroavi/lf.vim'             " lf file manager integration 
   call plug#end()
 
   " Auto-install any plugins that are listed but not on disk
@@ -251,7 +252,7 @@ vnoremap <silent> <C-f> y/\V<C-r>=substitute(escape(@", '/\'), '\n', '\\n', 'g')
 set number
 set relativenumber
 set cursorline
-set laststatus=2
+set laststatus=0
 set noshowmode            " the custom statusline already shows the mode
 set showcmd
 set signcolumn=yes
@@ -1226,6 +1227,9 @@ function! s:OpenVimExplorer()
 endfunction
 
 nnoremap <silent> <leader>v :call <SID>OpenVimExplorer()<CR>
+
+" Open lf picker (Ctrl+f in normal mode)
+nnoremap <silent> <C-f> :LfPicker<CR>
 
 " ── Netrw: p previews the file under the cursor ───────────────
 " Replaces netrw's built-in `p`. Resolves the full path of the
