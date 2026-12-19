@@ -410,13 +410,94 @@ else
   xnoremap p pgvy
 endif
 
-" Paste below / above in normal mode
+" Paste below / above the current line in normal mode (always linewise).
+" Shift+p puts the text on its own line above; the trailing '[ moves the
+" cursor to the first pasted line, like the built-in P does.
 nnoremap <silent> <leader>p :put<CR>
-" (was <S-p>, which is just `P` and silently turned it into a linewise paste)
-nnoremap <silent> <leader>P :put!<CR>
+nnoremap <silent> P :put!<CR>'[
 
 " System clipboard paste in insert mode
 inoremap <A-p> <C-r>+
+
+" ── Yank highlight ────────────────────────────────────────────
+" Briefly flashes the yanked text (like Neovim's vim.highlight.on_yank).
+" Works for yy, y in visual mode, yiw, etc. Needs a Vim with
+" TextYankPost and popup/timer support (8.2.1118+).
+let g:yank_hl_ms = 200
+
+function! s:YankHlColors() abort
+  hi YankHighlight guibg=#70B8FF guifg=#1c1c1c ctermbg=75 ctermfg=234
+endfunction
+call s:YankHlColors()
+
+let s:yank_hl_ids = []
+let s:yank_hl_timer = 0
+
+function! s:YankHlClear(...) abort
+  for l:id in s:yank_hl_ids
+    silent! call matchdelete(l:id[0], l:id[1])
+  endfor
+  let s:yank_hl_ids = []
+  let s:yank_hl_timer = 0
+endfunction
+
+function! s:YankHlFlash() abort
+  " only real yanks, not deletes/changes
+  if v:event.operator !=# 'y' | return | endif
+
+  call timer_stop(s:yank_hl_timer)
+  call s:YankHlClear()
+
+  let l:start = getpos("'[")
+  let l:end   = getpos("']")
+  let l:type  = v:event.regtype
+  let l:win   = win_getid()
+  let l:pos   = []
+
+  if l:type ==# 'V'
+    " linewise: highlight whole lines
+    for l:l in range(l:start[1], l:end[1])
+      call add(l:pos, l:l)
+    endfor
+  elseif l:type ==# 'v'
+    " charwise: exact column range per line (byte columns)
+    for l:l in range(l:start[1], l:end[1])
+      let l:line = getline(l:l)
+      let l:c1 = (l:l == l:start[1]) ? l:start[2] : 1
+      let l:c2 = (l:l == l:end[1])   ? l:end[2]   : strlen(l:line)
+      " include the full last multibyte character
+      if l:l == l:end[1] && l:c2 > 0
+        let l:c2 += len(matchstr(l:line[l:c2 - 1 :], '^.')) - 1
+      endif
+      let l:len = l:c2 - l:c1 + 1
+      if l:len > 0
+        call add(l:pos, [l:l, l:c1, l:len])
+      elseif l:len <= 0 && l:l != l:end[1]
+        call add(l:pos, l:l)
+      endif
+    endfor
+  else
+    " blockwise: highlight the lines
+    for l:l in range(l:start[1], l:end[1])
+      call add(l:pos, l:l)
+    endfor
+  endif
+
+  " matchaddpos accepts at most 8 positions per call
+  let s:yank_hl_ids = []
+  for l:i in range(0, len(l:pos) - 1, 8)
+    let l:id = matchaddpos('YankHighlight', l:pos[l:i : l:i + 7], 10)
+    call add(s:yank_hl_ids, [l:id, l:win])
+  endfor
+
+  let s:yank_hl_timer = timer_start(g:yank_hl_ms, function('s:YankHlClear'))
+endfunction
+
+augroup YankHighlight
+  autocmd!
+  autocmd TextYankPost * call s:YankHlFlash()
+  autocmd ColorScheme  * call s:YankHlColors()
+augroup END
 
 " ── Deleting ──────────────────────────────────────────────────
 " x: delete char without yanking
